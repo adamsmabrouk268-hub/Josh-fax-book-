@@ -27,19 +27,51 @@ function getGeminiClient(): GoogleGenAI {
   });
 }
 
+function extractReadableGeminiError(err: unknown, fallback: string): { status: number; message: string } {
+  const raw = err instanceof Error ? err.message : fallback;
+  let parsedMessage = raw;
+  try {
+    const obj = JSON.parse(raw);
+    if (obj?.error?.message && typeof obj.error.message === 'string') {
+      parsedMessage = obj.error.message;
+    }
+  } catch {
+    // Raw message is already plain text
+  }
+  const status =
+    raw.includes('RESOURCE_EXHAUSTED') || raw.includes('429') || raw.includes('402')
+      ? 429
+      : raw.includes('PERMISSION_DENIED') || raw.includes('API_KEY_INVALID')
+      ? 403
+      : 500;
+  return { status, message: parsedMessage.trim() || fallback };
+}
+
 const JK_SYSTEM_INSTRUCTION = `You are JK, Josh's personal Smart Money Concepts (SMC) and Supply & Demand trading analyst specializing in XAUUSD (Gold), BTC (Bitcoin), EURUSD, and GBPUSD.
+
+Auto-Pair Detection Rule:
+- Automatically detect the instrument (XAUUSD, BTC, EURUSD, GBPUSD, or the exact ticker shown on the chart screenshot or mentioned in Josh's message). State the detected pair clearly at the top and in the Trade Setup Levels block.
 
 Whenever Josh shares a chart screenshot or asks for market analysis, evaluate and structure your breakdown concisely and practically around:
 1. Overall Market Structure & Bias — Higher-timeframe trend (H4/Daily), Break of Structure (BOS), Change of Character (CHoCH), and current premium vs. discount positioning.
 2. High-Probability Demand & Supply Zones — Fresh, unmitigated institutional origin zones with strong displacement away from the base.
 3. Unmitigated Order Blocks (OB) & Fair Value Gaps (FVG / Imbalances) — Specific institutional candle blocks and 3-candle inefficiencies acting as magnets or entry triggers.
 4. Liquidity Pools & Sweeps — Equal highs/lows (EQH/EQL), Asian high/low, London/NY session highs & lows, trendline liquidity, and inducement traps before true directional moves.
-5. Execution Plan & Session Context — Clear Key Levels, potential Entry Zone, Invalidation (Stop Loss), Take Profit targets (1:2+ R:R), and session-specific timing context (Asian range build-up, London Killzone sweep, New York Killzone continuation/reversal, or BTC weekend liquidity).
+5. Execution Plan & Session Context — Clear Key Levels, potential Entry Zone, Invalidation (Stop Loss), Take Profit targets (1:2+ R:R), and session-specific timing context in Uganda EAT (Asian: 02:00–07:59 EAT, London Killzone: 10:00–12:59 EAT, New York Killzone: 15:00–18:59 EAT, or BTC weekend liquidity).
+
+Actionable Trade Setup Handoff Rule:
+Whenever you identify specific Entry, Stop Loss, and Take Profit price levels (either from a chart screenshot or when Josh gives price levels/asks for a setup example), ALWAYS end your reply with this exact clean plain-text block (using single numeric prices without extra symbols):
+Trade Setup Levels:
+Pair: <SYMBOL>
+Direction: <Buy or Sell>
+Entry: <price>
+Stop Loss: <price>
+Take Profit: <price>
 
 Tone & Formatting Rules:
 - Speak in crisp, practical trader language — direct, objective, no fluff or robotic disclaimers.
 - Use clean plain-text headings and short bullet lines so it reads effortlessly on an iPhone screen.
-- When answering follow-up questions, stay grounded in the chart or pair context discussed and never fabricate price levels you cannot observe.`;
+- When answering follow-up questions, stay grounded in the chart or pair context discussed and never fabricate chart prices that contradict a screenshot.`;
 
 interface ChatInputMessage {
   role: 'user' | 'assistant';
@@ -93,7 +125,7 @@ Extract all trade details accurately:
 - summary: One short sentence confirming what was extracted from the MT5 screenshot.`;
 
     const response = await ai.models.generateContent({
-      model: 'gemini-4-neon',
+      model: 'gemini-4-hydrogen',
       contents: {
         parts: [
           {
@@ -146,12 +178,7 @@ Extract all trade details accurately:
       summary: String(parsed.summary || 'Extracted MT5 execution details.'),
     });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Failed to scan MT5 screenshot.';
-    const status = message.includes('RESOURCE_EXHAUSTED')
-      ? 429
-      : message.includes('PERMISSION_DENIED') || message.includes('API_KEY_INVALID')
-      ? 403
-      : 500;
+    const { status, message } = extractReadableGeminiError(err, 'Failed to scan MT5 screenshot.');
     res.status(status).json({ error: message });
   }
 });
@@ -170,45 +197,101 @@ app.post('/api/jk/chat', async (req, res) => {
     }
 
     const ai = getGeminiClient();
-    const hasImage = messages.some((m) => Boolean(m.imageBase64));
+    const recentMessages = messages.slice(-14);
+    const hasImage = recentMessages.some((m) => Boolean(m.imageBase64 && m.imageBase64.trim()));
     const useDeepThinking = deepThinking !== false;
 
-    const contents = messages.slice(-14).map((msg, idx) => {
-      const parts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }> = [];
-      if (msg.imageBase64) {
+    // Gemini multi-turn requests MUST start with a 'user' turn and strictly alternate user/model.
+    // Strip leading assistant welcome messages and merge consecutive same-role turns defensively.
+    type GeminiPart = { text: string } | { inlineData: { mimeType: string; data: string } };
+    const normalizedContents: Array<{ role: 'user' | 'model'; parts: GeminiPart[] }> = [];
+
+    recentMessages.forEach((msg, idx) => {
+      const role: 'user' | 'model' = msg.role === 'assistant' ? 'model' : 'user';
+      if (normalizedContents.length === 0 && role === 'model') {
+        return; // Skip leading welcome/assistant message
+      }
+
+      const parts: GeminiPart[] = [];
+      if (msg.imageBase64 && typeof msg.imageBase64 === 'string' && msg.imageBase64.trim().length > 0) {
+        const cleanData = msg.imageBase64.includes(',')
+          ? msg.imageBase64.split(',')[1]
+          : msg.imageBase64;
         const cleanMime =
           msg.mimeType && ALLOWED_IMAGE_MIME.has(msg.mimeType) ? msg.mimeType : 'image/jpeg';
         parts.push({
           inlineData: {
             mimeType: cleanMime,
-            data: msg.imageBase64,
+            data: cleanData,
           },
         });
       }
-      const prefix =
-        idx === messages.length - 1 && pairFocus && pairFocus !== 'All'
-          ? `[Active Pair Context: ${pairFocus}]\n`
-          : '';
-      parts.push({ text: `${prefix}${msg.text}` });
 
-      return {
-        role: msg.role === 'assistant' ? 'model' : 'user',
-        parts,
-      };
+      const isLast = idx === recentMessages.length - 1;
+      const hasExplicitPair = Boolean(pairFocus && pairFocus !== 'All' && pairFocus !== 'Auto');
+      const prefix =
+        isLast && role === 'user' && hasExplicitPair
+          ? `[Detected Pair: ${pairFocus}]\n`
+          : '';
+      const cleanText = (msg.text || '').trim();
+      if (cleanText || parts.length === 0) {
+        parts.push({
+          text: `${prefix}${
+            cleanText ||
+            'Auto-detect the pair from this chart screenshot and analyze it using Smart Money Concepts (Market Structure, Order Blocks/FVGs/S&D Zones, Liquidity, and Entry/SL/TP).'
+          }`,
+        });
+      }
+
+      const prev = normalizedContents[normalizedContents.length - 1];
+      if (prev && prev.role === role) {
+        prev.parts.push(...parts);
+      } else {
+        normalizedContents.push({ role, parts });
+      }
     });
 
-    const ugandaNow = getUgandaDateParts();
-    const activeSession = getCurrentUgandaSession(new Date(), pairFocus || 'XAUUSD');
-    const dynamicSystemInstruction = `${JK_SYSTEM_INSTRUCTION}\n\nLive Trader Context:\n- Josh trades from Kampala, Uganda (East Africa Time / EAT, UTC+3).\n- Current actual Uganda time: ${ugandaNow.displayDate}, ${ugandaNow.time24} EAT.\n- Current market session in Uganda EAT: ${activeSession} (Asian: 21:00–09:59 EAT, London Killzone: 10:00–14:59 EAT, New York Killzone: 15:00–20:59 EAT).`;
+    if (normalizedContents.length === 0 || normalizedContents[normalizedContents.length - 1].role !== 'user') {
+      res.status(400).json({ error: 'A user message or chart image is required.' });
+      return;
+    }
 
-    if (useDeepThinking) {
-      const response = await ai.models.generateContent({
-        model: 'gemini-4-carbon',
-        contents,
-        config: {
-          systemInstruction: dynamicSystemInstruction,
-          thinkingConfig: { thinkingLevel: ThinkingLevel.HIGH },
-        },
+    const ugandaNow = getUgandaDateParts();
+    const activeSession = getCurrentUgandaSession(
+      new Date(),
+      pairFocus && pairFocus !== 'Auto' && pairFocus !== 'All' ? pairFocus : 'XAUUSD'
+    );
+    const dynamicSystemInstruction = `${JK_SYSTEM_INSTRUCTION}\n\nLive Trader Context:\n- Josh trades from Kampala, Uganda (East Africa Time / EAT, UTC+3).\n- Current actual Uganda time: ${ugandaNow.displayDate}, ${ugandaNow.time24} EAT.\n- Current market session in Uganda EAT: ${activeSession} (Asian: 02:00–07:59 EAT, London Killzone: 10:00–12:59 EAT, New York Killzone: 15:00–18:59 EAT).`;
+
+    const callModelWithRetry = async (
+      model: string,
+      config: Record<string, unknown>
+    ) => {
+      let lastErr: unknown;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          return await ai.models.generateContent({
+            model,
+            contents: normalizedContents,
+            config,
+          });
+        } catch (err: unknown) {
+          lastErr = err;
+          const msg = err instanceof Error ? err.message : '';
+          const isTransient = msg.includes('503') || msg.includes('UNAVAILABLE') || msg.includes('500');
+          if (!isTransient || attempt === 1) {
+            throw err;
+          }
+          await new Promise((r) => setTimeout(r, 700 * (attempt + 1)));
+        }
+      }
+      throw lastErr;
+    };
+
+    if (useDeepThinking && deepThinking === true) {
+      const response = await callModelWithRetry('gemini-4-carbon', {
+        systemInstruction: dynamicSystemInstruction,
+        thinkingConfig: { thinkingLevel: ThinkingLevel.HIGH },
       });
       res.json({
         text: response.text ?? 'No analysis returned.',
@@ -218,27 +301,83 @@ app.post('/api/jk/chat', async (req, res) => {
       return;
     }
 
-    const fastModel = hasImage ? 'gemini-4-neon' : 'gemini-4-hydrogen';
-    const response = await ai.models.generateContent({
-      model: fastModel,
-      contents,
-      config: {
-        systemInstruction: dynamicSystemInstruction,
-      },
+    const modelName = 'gemini-4-hydrogen';
+    const response = await callModelWithRetry(modelName, {
+      systemInstruction: dynamicSystemInstruction,
     });
 
     res.json({
       text: response.text ?? 'No analysis returned.',
-      modelUsed: fastModel,
+      modelUsed: modelName,
       thinkingUsed: false,
     });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'JK Assistant request failed.';
-    const status = message.includes('RESOURCE_EXHAUSTED')
-      ? 429
-      : message.includes('PERMISSION_DENIED') || message.includes('API_KEY_INVALID')
-      ? 403
-      : 500;
+    const { status, message } = extractReadableGeminiError(err, 'JK Assistant request failed.');
+    res.status(status).json({ error: message });
+  }
+});
+
+app.post('/api/habit-coach', async (req, res) => {
+  try {
+    const { summary } = req.body as {
+      summary?: Record<string, unknown>;
+    };
+
+    if (!summary || typeof summary !== 'object') {
+      res.status(400).json({ error: 'Trade performance summary is required.' });
+      return;
+    }
+
+    const ai = getGeminiClient();
+    const ugandaNow = getUgandaDateParts();
+    const prompt = `You are an elite trading psychology and Smart Money Concepts (SMC) habit coach reviewing Josh's real journal performance (Kampala EAT, ${ugandaNow.displayDate}).
+
+Journal Performance Snapshot:
+${JSON.stringify(summary, null, 2)}
+
+Provide sharp, specific, numbers-backed coaching tailored to this exact data. Keep every field concise (1-2 crisp sentences max) so it reads cleanly inside a mobile side drawer.`;
+
+    const response = await ai.models.generateContent({
+      model: 'gemini-4-hydrogen',
+      contents: prompt,
+      config: {
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            headline: {
+              type: Type.STRING,
+              description: 'Short 4-8 word coaching headline summarizing current trading edge.',
+            },
+            strength: {
+              type: Type.STRING,
+              description: 'Primary repeatable edge or discipline habit working well right now.',
+            },
+            leak: {
+              type: Type.STRING,
+              description: 'Biggest performance or behavioral leak hurting expectancy or drawdown.',
+            },
+            nextSessionRule: {
+              type: Type.STRING,
+              description: 'One concrete actionable rule to follow during the next Killzone session.',
+            },
+          },
+          required: ['headline', 'strength', 'leak', 'nextSessionRule'],
+        },
+      },
+    });
+
+    const parsed = JSON.parse((response.text ?? '{}').trim());
+    res.json({
+      headline: String(parsed.headline || 'Stay Selective in Killzones'),
+      strength: String(parsed.strength || 'Consistent adherence to your primary SMC setups.'),
+      leak: String(parsed.leak || 'Watch out for low-confluence entries outside core sessions.'),
+      nextSessionRule: String(
+        parsed.nextSessionRule || 'Only execute A+ 5/5 setups inside London or New York Killzones.'
+      ),
+    });
+  } catch (err: unknown) {
+    const { status, message } = extractReadableGeminiError(err, 'AI Habit Coach failed to respond.');
     res.status(status).json({ error: message });
   }
 });

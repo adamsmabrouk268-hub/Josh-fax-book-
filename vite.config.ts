@@ -25,8 +25,8 @@ export default defineConfig(() => {
           short_name: 'Josh FX Book',
           description:
             'Mobile-first Smart Money Concepts (SMC) trading journal and AI chart analyst for XAUUSD, BTC, EURUSD, and GBPUSD.',
-          theme_color: '#090E1A',
-          background_color: '#090E1A',
+          theme_color: '#090D16',
+          background_color: '#090D16',
           display: 'standalone',
           orientation: 'portrait',
           start_url: '/',
@@ -53,6 +53,7 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
+          maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           navigateFallbackDenylist: [/^\/api\//],
           runtimeCaching: [

@@ -113,13 +113,13 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({ trades, onSelectTrade 
   return (
     <div className="space-y-5">
       {/* Month Header & Monthly Totals */}
-      <section className="rounded-2xl bg-[#111827] border border-slate-800/80 p-4 flex flex-wrap items-center justify-between gap-4">
+      <section className="rounded-2xl bg-[#111827] border border-[#1E293B] p-4 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={goPrevMonth}
             aria-label="Previous month"
-            className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl bg-[#090E1A] border border-slate-800 text-slate-300 hover:text-white"
+            className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl bg-[#090D16] border border-slate-800 text-slate-300 hover:text-white"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
@@ -130,7 +130,7 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({ trades, onSelectTrade 
             type="button"
             onClick={goNextMonth}
             aria-label="Next month"
-            className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl bg-[#090E1A] border border-slate-800 text-slate-300 hover:text-white"
+            className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl bg-[#090D16] border border-slate-800 text-slate-300 hover:text-white"
           >
             <ChevronRight className="w-4 h-4" />
           </button>
@@ -163,7 +163,7 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({ trades, onSelectTrade 
       </section>
 
       {/* Calendar Grid */}
-      <section className="rounded-2xl bg-[#111827] border border-slate-800/80 p-3 sm:p-4 space-y-2">
+      <section className="rounded-2xl bg-[#111827] border border-[#1E293B] p-3 sm:p-4 space-y-2">
         {/* Weekday Header */}
         <div className="grid grid-cols-7 lg:grid-cols-8 gap-1.5 text-center">
           {WEEKDAYS.map((day) => (
@@ -189,9 +189,9 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({ trades, onSelectTrade 
                   const isTodayUganda = day.dateKey === ugandaTodayKey;
 
                   let cellClasses =
-                    'bg-[#090E1A] border-slate-800/70 text-slate-300 hover:border-slate-600';
+                    'bg-[#090D16] border-slate-800/70 text-slate-300 hover:border-slate-600';
                   if (!day.isCurrentMonth) {
-                    cellClasses = 'bg-[#090E1A]/40 border-slate-900 text-slate-600';
+                    cellClasses = 'bg-[#090D16]/40 border-slate-900 text-slate-600';
                   } else if (isProfit) {
                     cellClasses =
                       'bg-emerald-500/15 border-emerald-500/40 text-emerald-100 hover:border-emerald-400';
@@ -200,7 +200,7 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({ trades, onSelectTrade 
                       'bg-rose-500/15 border-rose-500/40 text-rose-100 hover:border-rose-400';
                   } else if (isTodayUganda) {
                     cellClasses =
-                      'bg-[#090E1A] border-emerald-500/50 text-emerald-300 hover:border-emerald-400';
+                      'bg-[#090D16] border-emerald-500/50 text-emerald-300 hover:border-emerald-400';
                   }
 
                   const rounded = Math.round(day.netPnl);
@@ -256,8 +256,8 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({ trades, onSelectTrade 
                 })}
 
                 {/* Desktop Weekly Total Cell */}
-                <div className="hidden lg:flex min-h-[76px] rounded-xl bg-[#090E1A] border border-slate-800/80 p-2 flex-col justify-between">
-                  <span className="text-[10px] text-slate-400">
+                <div className="hidden lg:flex min-h-[76px] rounded-xl bg-[#090D16] border border-[#1E293B] p-2 flex-col justify-between">
+                  <span className="text-[10px] text-slate-400 font-mono tabular-nums">
                     W{week.weekNumber} · {week.weeklyTradeCount}t
                   </span>
                   <span
@@ -279,7 +279,7 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({ trades, onSelectTrade 
               {/* Mobile Weekly Total Strip */}
               {week.weeklyTradeCount > 0 && (
                 <div className="lg:hidden flex items-center justify-between px-2 py-1 text-[11px] text-slate-400">
-                  <span>
+                  <span className="tabular-nums">
                     Week {week.weekNumber} ({week.weeklyTradeCount}{' '}
                     {week.weeklyTradeCount === 1 ? 'trade' : 'trades'})
                   </span>
@@ -323,7 +323,7 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({ trades, onSelectTrade 
         </div>
 
         {!selectedDay || selectedDay.trades.length === 0 ? (
-          <div className="rounded-2xl bg-[#111827] border border-slate-800/80 p-5 text-sm text-slate-400">
+          <div className="rounded-2xl bg-[#111827] border border-[#1E293B] p-5 text-sm text-slate-400">
             No trades logged on {selectedDateKey}. Tap any highlighted day above to review its setups.
           </div>
         ) : (
@@ -336,24 +336,42 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({ trades, onSelectTrade 
                   key={trade.id}
                   type="button"
                   onClick={() => onSelectTrade(trade)}
-                  className="w-full text-left rounded-2xl bg-[#111827] border border-slate-800/80 hover:border-slate-700 p-4 flex items-center justify-between gap-3 transition-colors"
+                  className="w-full text-left rounded-2xl bg-[#111827] border border-[#1E293B] hover:border-slate-700 p-4 flex items-center justify-between gap-3 transition-colors"
                 >
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm font-bold text-white">{trade.pair}</span>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-sm font-bold text-white tracking-tight">
+                        {trade.pair}
+                      </span>
                       <span
-                        className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                        className={`px-2 py-0.5 rounded-md border text-[10px] font-semibold tracking-wider uppercase ${
                           trade.direction === 'Buy'
-                            ? 'bg-emerald-500/15 text-emerald-400'
-                            : 'bg-rose-500/15 text-rose-400'
+                            ? 'bg-emerald-500/12 border-emerald-500/25 text-emerald-300'
+                            : 'bg-rose-500/12 border-rose-500/25 text-rose-300'
                         }`}
                       >
-                        {trade.direction.toUpperCase()}
+                        {trade.direction}
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded-md border text-[10px] font-semibold tracking-wider uppercase ${
+                          isWin
+                            ? 'bg-emerald-500/12 border-emerald-500/25 text-emerald-300'
+                            : isLoss
+                            ? 'bg-rose-500/12 border-rose-500/25 text-rose-300'
+                            : 'bg-slate-500/15 border-slate-500/25 text-slate-300'
+                        }`}
+                      >
+                        {trade.outcome === 'Breakeven' ? 'BE' : trade.outcome}
                       </span>
                     </div>
-                    <p className="text-xs text-slate-400 mt-1 truncate">
-                      {trade.setupTag} · {trade.session}
-                    </p>
+                    <div className="flex items-center gap-1.5 flex-wrap mt-2">
+                      <span className="px-2 py-0.5 rounded-md bg-sky-500/10 border border-sky-500/20 text-[10px] font-medium text-sky-300">
+                        {trade.setupTag}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-md bg-slate-800/80 border border-[#1E293B] text-[10px] font-medium text-slate-300">
+                        {trade.session}
+                      </span>
+                    </div>
                   </div>
 
                   <div className="text-right shrink-0 font-mono tabular-nums">

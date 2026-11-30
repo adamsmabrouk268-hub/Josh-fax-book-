@@ -6,6 +6,12 @@ export type TradingSession =
   | 'New York Killzone'
   | 'Weekend/Crypto';
 
+export type LiveKillzoneStatus =
+  | 'Asian'
+  | 'London Killzone'
+  | 'New York Killzone'
+  | 'Off-Session';
+
 export type SmcSetupTag =
   | 'Demand Zone'
   | 'Supply Zone'
@@ -14,13 +20,45 @@ export type SmcSetupTag =
   | 'Liquidity Sweep'
   | 'BOS Retest';
 
+export type SetupGrade = 'A+' | 'B' | 'C';
+
 export type TraderEmotion = 'Calm' | 'Confident' | 'FOMO' | 'Revenge';
+
+export type RunnerOutcome = 'Breakeven' | 'TP2 Hit' | 'Stopped Out' | 'Running';
+
+export type DailyBiasDirection = 'Bullish' | 'Bearish' | 'Neutral';
+
+export interface DailyBiasNote {
+  dateKey: string; // YYYY-MM-DD (Uganda EAT)
+  bias: DailyBiasDirection;
+  htfNotes: string;
+  newsReminders: string;
+}
 
 export interface DisciplineChecklist {
   htfAligned: boolean;
   liquiditySwept: boolean;
   zoneMitigated: boolean;
-  riskManaged: boolean;
+  killzoneTiming: boolean;
+  rrValid: boolean;
+  /** Legacy field preserved for backward compatibility with older records */
+  riskManaged?: boolean;
+}
+
+export interface RiskGuardSettings {
+  maxDailyLoss: number; // USD positive threshold, 0 disables
+  maxLossesPerDay: number; // Integer count threshold, 0 disables
+}
+
+export interface JkSetupHandoff {
+  pair: string;
+  direction: TradeDirection;
+  entryPrice: number;
+  stopLoss: number;
+  takeProfit: number;
+  lotSize?: number;
+  setupTag?: SmcSetupTag;
+  notes?: string;
 }
 
 export interface TradeRecord {
@@ -33,13 +71,21 @@ export interface TradeRecord {
   takeProfit: number;
   lotSize: number;
   riskReward: number;
-  dateTime: string; // YYYY-MM-DDTHH:mm
+  dateTime: string; // YYYY-MM-DDTHH:mm (Uganda EAT)
   outcome: TradeOutcome;
   pnl: number;
   session: TradingSession;
   setupTag: SmcSetupTag;
+  setupGrade?: SetupGrade;
+  confluenceScore?: number;
   emotion: TraderEmotion;
   checklist: DisciplineChecklist;
+  isPartialClose?: boolean;
+  partialClosePercent?: number; // 1–99 (% closed at TP1)
+  tp1Price?: number;
+  tp1Pnl?: number;
+  runnerOutcome?: RunnerOutcome;
+  runnerPnl?: number;
   beforeScreenshot?: string;
   afterScreenshot?: string;
   notes?: string;

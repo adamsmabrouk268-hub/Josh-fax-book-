@@ -28,12 +28,14 @@ service cloud.firestore {
 
     function isValidChecklist(c) {
       return c is map
-        && c.keys().hasAll(['htfAligned', 'liquiditySwept', 'zoneMitigated', 'riskManaged'])
-        && c.keys().hasOnly(['htfAligned', 'liquiditySwept', 'zoneMitigated', 'riskManaged'])
+        && c.keys().hasAll(['htfAligned', 'liquiditySwept', 'zoneMitigated'])
+        && c.keys().hasOnly(['htfAligned', 'liquiditySwept', 'zoneMitigated', 'killzoneTiming', 'rrValid', 'riskManaged'])
         && c.htfAligned is bool
         && c.liquiditySwept is bool
         && c.zoneMitigated is bool
-        && c.riskManaged is bool;
+        && (!('killzoneTiming' in c) || c.killzoneTiming is bool)
+        && (!('rrValid' in c) || c.rrValid is bool)
+        && (!('riskManaged' in c) || c.riskManaged is bool);
     }
 
     function isValidTrade(data, userId) {
@@ -45,8 +47,10 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'userId', 'pair', 'direction', 'entryPrice', 'stopLoss', 'takeProfit',
           'lotSize', 'riskReward', 'dateTime', 'outcome', 'pnl', 'session',
-          'setupTag', 'emotion', 'checklist', 'beforeScreenshot', 'afterScreenshot',
-          'notes', 'createdAt', 'updatedAt'
+          'setupTag', 'setupGrade', 'confluenceScore', 'emotion', 'checklist',
+          'isPartialClose', 'partialClosePercent', 'tp1Price', 'tp1Pnl',
+          'runnerOutcome', 'runnerPnl',
+          'beforeScreenshot', 'afterScreenshot', 'notes', 'createdAt', 'updatedAt'
         ])
         && data.userId == userId
         && isValidId(data.userId)
@@ -62,8 +66,16 @@ service cloud.firestore {
         && data.pnl is number
         && data.session in ['Asian', 'London Killzone', 'New York Killzone', 'Weekend/Crypto']
         && data.setupTag in ['Demand Zone', 'Supply Zone', 'FVG', 'Order Block', 'Liquidity Sweep', 'BOS Retest']
+        && (!('setupGrade' in data) || data.setupGrade in ['A+', 'B', 'C'])
+        && (!('confluenceScore' in data) || (data.confluenceScore is number && data.confluenceScore >= 0 && data.confluenceScore <= 5))
         && data.emotion in ['Calm', 'Confident', 'FOMO', 'Revenge']
         && isValidChecklist(data.checklist)
+        && (!('isPartialClose' in data) || data.isPartialClose is bool)
+        && (!('partialClosePercent' in data) || (data.partialClosePercent is number && data.partialClosePercent >= 1 && data.partialClosePercent <= 99))
+        && (!('tp1Price' in data) || (data.tp1Price is number && data.tp1Price >= 0))
+        && (!('tp1Pnl' in data) || data.tp1Pnl is number)
+        && (!('runnerOutcome' in data) || data.runnerOutcome in ['Breakeven', 'TP2 Hit', 'Stopped Out', 'Running'])
+        && (!('runnerPnl' in data) || data.runnerPnl is number)
         && (!('beforeScreenshot' in data) || (data.beforeScreenshot is string && data.beforeScreenshot.size() <= 350000))
         && (!('afterScreenshot' in data) || (data.afterScreenshot is string && data.afterScreenshot.size() <= 350000))
         && (!('notes' in data) || (data.notes is string && data.notes.size() <= 2000))
@@ -86,6 +98,28 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidRiskGuardSettings(data, userId) {
+      return data.keys().hasAll(['userId', 'maxDailyLoss', 'maxLossesPerDay', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'maxDailyLoss', 'maxLossesPerDay', 'updatedAt'])
+        && data.userId == userId
+        && isValidId(data.userId)
+        && data.maxDailyLoss is number && data.maxDailyLoss >= 0 && data.maxDailyLoss <= 10000000
+        && data.maxLossesPerDay is number && data.maxLossesPerDay >= 0 && data.maxLossesPerDay <= 100
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDailyBiasNote(data, userId) {
+      return data.keys().hasAll(['userId', 'dateKey', 'bias', 'htfNotes', 'newsReminders', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'dateKey', 'bias', 'htfNotes', 'newsReminders', 'updatedAt'])
+        && data.userId == userId
+        && isValidId(data.userId)
+        && data.dateKey is string && data.dateKey.size() == 10
+        && data.bias in ['Bullish', 'Bearish', 'Neutral']
+        && data.htfNotes is string && data.htfNotes.size() <= 1000
+        && data.newsReminders is string && data.newsReminders.size() <= 600
+        && data.updatedAt is timestamp;
+    }
+
     match /users/{userId}/trades/{tradeId} {
       allow get: if isOwner(userId) && isValidId(userId) && isValidId(tradeId);
       allow list: if isOwner(userId) && isValidId(userId) && resource.data.userId == request.auth.uid;
@@ -105,8 +139,10 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'pair', 'direction', 'entryPrice', 'stopLoss', 'takeProfit',
           'lotSize', 'riskReward', 'dateTime', 'outcome', 'pnl', 'session',
-          'setupTag', 'emotion', 'checklist', 'beforeScreenshot', 'afterScreenshot',
-          'notes', 'updatedAt'
+          'setupTag', 'setupGrade', 'confluenceScore', 'emotion', 'checklist',
+          'isPartialClose', 'partialClosePercent', 'tp1Price', 'tp1Pnl',
+          'runnerOutcome', 'runnerPnl',
+          'beforeScreenshot', 'afterScreenshot', 'notes', 'updatedAt'
         ]);
       allow delete: if isOwner(userId) && isValidId(userId) && isValidId(tradeId);
     }
@@ -121,6 +157,46 @@ service cloud.firestore {
         && incoming().createdAt == request.time;
       allow update: if false;
       allow delete: if isOwner(userId) && isValidId(userId) && isValidId(messageId);
+    }
+
+    match /users/{userId}/settings/{settingId} {
+      allow get: if isOwner(userId) && isValidId(userId) && isValidId(settingId);
+      allow list: if isOwner(userId) && isValidId(userId) && resource.data.userId == request.auth.uid;
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidId(settingId)
+        && isValidRiskGuardSettings(incoming(), userId)
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidId(settingId)
+        && isValidRiskGuardSettings(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'maxDailyLoss', 'maxLossesPerDay', 'updatedAt'
+        ]);
+      allow delete: if isOwner(userId) && isValidId(userId) && isValidId(settingId);
+    }
+
+    match /users/{userId}/dailyBias/{noteId} {
+      allow get: if isOwner(userId) && isValidId(userId) && isValidId(noteId);
+      allow list: if isOwner(userId) && isValidId(userId) && resource.data.userId == request.auth.uid;
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidId(noteId)
+        && isValidDailyBiasNote(incoming(), userId)
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidId(noteId)
+        && isValidDailyBiasNote(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'dateKey', 'bias', 'htfNotes', 'newsReminders', 'updatedAt'
+        ]);
+      allow delete: if isOwner(userId) && isValidId(userId) && isValidId(noteId);
     }
   }
 }

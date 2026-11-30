@@ -1,4 +1,4 @@
-import type { TradingSession } from '../types/trading';
+import type { LiveKillzoneStatus, TradingSession } from '../types/trading';
 
 export const UGANDA_TIMEZONE = 'Africa/Kampala';
 export const UGANDA_UTC_OFFSET = '+03:00';
@@ -18,6 +18,14 @@ export interface UgandaDateParts {
   time24: string; // HH:mm:ss
   timeShort: string; // HH:mm
   displayDate: string; // e.g. Mon, 30 Nov 2026
+}
+
+export interface UgandaKillzoneInfo {
+  status: LiveKillzoneStatus;
+  isKillzoneActive: boolean;
+  nextKillzoneName: 'London Killzone' | 'New York Killzone';
+  countdownText: string; // e.g. "2h 14m"
+  minutesUntilNext: number;
 }
 
 const kampalaPartsFormatter = new Intl.DateTimeFormat('en-GB', {
@@ -92,7 +100,7 @@ export function getUgandaDateKey(date: Date = new Date()): string {
 }
 
 /**
- * Infers trading session from Uganda (EAT / UTC+3) hour & day:
+ * Infers trading session for a trade record from Uganda (EAT / UTC+3) hour & day:
  * - London Killzone: 10:00 - 14:59 EAT (07:00 - 12:00 UTC)
  * - New York Killzone: 15:00 - 20:59 EAT (12:00 - 18:00 UTC)
  * - Asian: 21:00 - 09:59 EAT (18:00 - 07:00 UTC)
@@ -123,6 +131,64 @@ export function getCurrentUgandaSession(
   const normalized = pair.trim().toUpperCase();
   const isCrypto = normalized === 'BTC' || normalized.includes('BTC') || normalized.includes('ETH');
   return getSessionFromUgandaHourAndDay(parts.hour, parts.isWeekend, isCrypto);
+}
+
+/**
+ * Live Killzone Status & Next Killzone Countdown in Uganda EAT (UTC+3):
+ * - Asian Session:       02:00 - 07:59 EAT (23:00 - 05:00 UTC)
+ * - Off-Session:         08:00 - 09:59 EAT (Pre-London dead zone)
+ * - London Killzone:     10:00 - 12:59 EAT (07:00 - 10:00 UTC)
+ * - Off-Session:         13:00 - 14:59 EAT (London/NY lunch lull)
+ * - New York Killzone:   15:00 - 18:59 EAT (12:00 - 16:00 UTC)
+ * - Off-Session:         19:00 - 01:59 EAT (NY PM / Rollover)
+ */
+export function getUgandaKillzoneStatus(date: Date = new Date()): UgandaKillzoneInfo {
+  const parts = getUgandaDateParts(date);
+  const currentMinutes = parts.hour * 60 + parts.minute;
+
+  let status: LiveKillzoneStatus = 'Off-Session';
+  if (parts.hour >= 2 && parts.hour < 8) {
+    status = 'Asian';
+  } else if (parts.hour >= 10 && parts.hour < 13) {
+    status = 'London Killzone';
+  } else if (parts.hour >= 15 && parts.hour < 19) {
+    status = 'New York Killzone';
+  } else {
+    status = 'Off-Session';
+  }
+
+  // Next Killzone start times in EAT minutes from midnight:
+  // London Killzone starts at 10:00 EAT (600 min)
+  // New York Killzone starts at 15:00 EAT (900 min)
+  const LONDON_START = 10 * 60;
+  const NY_START = 15 * 60;
+  const DAY_MINUTES = 24 * 60;
+
+  let nextKillzoneName: 'London Killzone' | 'New York Killzone';
+  let minutesUntilNext: number;
+
+  if (currentMinutes < LONDON_START) {
+    nextKillzoneName = 'London Killzone';
+    minutesUntilNext = LONDON_START - currentMinutes;
+  } else if (currentMinutes < NY_START) {
+    nextKillzoneName = 'New York Killzone';
+    minutesUntilNext = NY_START - currentMinutes;
+  } else {
+    nextKillzoneName = 'London Killzone';
+    minutesUntilNext = DAY_MINUTES - currentMinutes + LONDON_START;
+  }
+
+  const hrs = Math.floor(minutesUntilNext / 60);
+  const mins = minutesUntilNext % 60;
+  const countdownText = hrs > 0 ? `${hrs}h ${mins}m` : `${mins}m`;
+
+  return {
+    status,
+    isKillzoneActive: status === 'London Killzone' || status === 'New York Killzone',
+    nextKillzoneName,
+    countdownText,
+    minutesUntilNext,
+  };
 }
 
 /**

@@ -9,12 +9,15 @@
 @layer base {
   :root {
     color-scheme: dark;
+    --bg-terminal: #090d16;
+    --surface-card: #111827;
+    --border-subtle: #1e293b;
   }
 
   html,
   body {
     font-family: var(--font-sans);
-    background-color: #090e1a;
+    background-color: #090d16;
     color: #f8fafc;
     overflow-x: hidden;
     -webkit-tap-highlight-color: transparent;

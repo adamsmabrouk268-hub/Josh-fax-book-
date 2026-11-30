@@ -2,7 +2,7 @@
   "entities": {
     "Trade": {
       "title": "Trade",
-      "description": "A logged Smart Money Concepts (SMC) trade execution record with setup metadata, discipline checklist, PnL, and chart screenshots.",
+      "description": "A logged Smart Money Concepts (SMC) trade execution record with setup metadata, 5-point SMC confluence checklist, setup grade, PnL, and chart screenshots.",
       "type": "object",
       "properties": {
         "userId": {
@@ -45,7 +45,7 @@
         },
         "dateTime": {
           "type": "string",
-          "description": "ISO local date-time string of trade execution.",
+          "description": "ISO local date-time string of trade execution in Uganda EAT.",
           "minLength": 10,
           "maxLength": 40
         },
@@ -75,6 +75,15 @@
           ],
           "description": "Primary Smart Money Concepts setup tag."
         },
+        "setupGrade": {
+          "type": "string",
+          "enum": ["A+", "B", "C"],
+          "description": "Computed SMC confluence grade."
+        },
+        "confluenceScore": {
+          "type": "number",
+          "description": "SMC confluence score from 0 to 5."
+        },
         "emotion": {
           "type": "string",
           "enum": ["Calm", "Confident", "FOMO", "Revenge"],
@@ -82,7 +91,32 @@
         },
         "checklist": {
           "type": "object",
-          "description": "Four-point pre-trade discipline checklist booleans."
+          "description": "Five-point SMC confluence checklist booleans (with legacy riskManaged compatibility)."
+        },
+        "isPartialClose": {
+          "type": "boolean",
+          "description": "Whether the trade used a partial TP1 close with a runner."
+        },
+        "partialClosePercent": {
+          "type": "number",
+          "description": "Percentage of position closed at TP1 (1-99)."
+        },
+        "tp1Price": {
+          "type": "number",
+          "description": "Optional TP1 partial take profit price."
+        },
+        "tp1Pnl": {
+          "type": "number",
+          "description": "Realized USD profit secured at TP1."
+        },
+        "runnerOutcome": {
+          "type": "string",
+          "enum": ["Breakeven", "TP2 Hit", "Stopped Out", "Running"],
+          "description": "Outcome of the remaining runner position."
+        },
+        "runnerPnl": {
+          "type": "number",
+          "description": "Realized USD profit or loss from the runner leg."
         },
         "beforeScreenshot": {
           "type": "string",
@@ -174,6 +208,75 @@
         }
       },
       "required": ["userId", "role", "text", "createdAt"]
+    },
+    "RiskGuardSetting": {
+      "title": "RiskGuardSetting",
+      "description": "User daily drawdown and loss-limit guard settings.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "maxDailyLoss": {
+          "type": "number",
+          "description": "Maximum allowed daily net loss in USD (0 disables)."
+        },
+        "maxLossesPerDay": {
+          "type": "number",
+          "description": "Maximum allowed losing trades per day (0 disables)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": ["userId", "maxDailyLoss", "maxLossesPerDay", "updatedAt"]
+    },
+    "DailyBiasNote": {
+      "title": "DailyBiasNote",
+      "description": "Trader daily higher-timeframe directional bias and high-impact EAT news reminders.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dateKey": {
+          "type": "string",
+          "description": "Uganda EAT calendar date key (YYYY-MM-DD).",
+          "minLength": 10,
+          "maxLength": 10
+        },
+        "bias": {
+          "type": "string",
+          "enum": ["Bullish", "Bearish", "Neutral"],
+          "description": "Higher-timeframe directional bias."
+        },
+        "htfNotes": {
+          "type": "string",
+          "description": "HTF structure and key POI notes.",
+          "maxLength": 1000
+        },
+        "newsReminders": {
+          "type": "string",
+          "description": "High-impact EAT economic news times and reminders.",
+          "maxLength": 600
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": ["userId", "dateKey", "bias", "htfNotes", "newsReminders", "updatedAt"]
     }
   },
   "firestore": {
@@ -188,6 +291,18 @@
         "$ref": "#/entities/JkMessage"
       },
       "description": "User-isolated JK Assistant conversation history."
+    },
+    "/users/{userId}/settings/{settingId}": {
+      "schema": {
+        "$ref": "#/entities/RiskGuardSetting"
+      },
+      "description": "User-isolated risk guard preferences."
+    },
+    "/users/{userId}/dailyBias/{noteId}": {
+      "schema": {
+        "$ref": "#/entities/DailyBiasNote"
+      },
+      "description": "User-isolated daily HTF bias and high-impact EAT news reminder."
     }
   }
 }

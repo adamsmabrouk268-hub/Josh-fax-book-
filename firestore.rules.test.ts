@@ -29,4 +29,10 @@ test('firestore.rules blocks shadow fields and oversized screenshot payloads', (
   assert.match(rulesContent, /350000/);
   assert.match(rulesContent, /isValidId\(tradeId\)/);
   assert.match(rulesContent, /isValidId\(messageId\)/);
+  assert.match(rulesContent, /isValidRiskGuardSettings/);
+  assert.match(rulesContent, /match \/users\/\{userId\}\/settings\/\{settingId\}/);
+  assert.match(rulesContent, /isValidDailyBiasNote/);
+  assert.match(rulesContent, /match \/users\/\{userId\}\/dailyBias\/\{noteId\}/);
+  assert.match(rulesContent, /runnerOutcome in \['Breakeven', 'TP2 Hit', 'Stopped Out', 'Running'\]/);
+  assert.match(rulesContent, /setupGrade in \['A\+', 'B', 'C'\]/);
 });
