@@ -1,0 +1,193 @@
+{
+  "entities": {
+    "Trade": {
+      "title": "Trade",
+      "description": "A logged Smart Money Concepts (SMC) trade execution record with setup metadata, discipline checklist, PnL, and chart screenshots.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "pair": {
+          "type": "string",
+          "description": "Trading instrument symbol (e.g., XAUUSD, BTC, EURUSD, GBPUSD).",
+          "minLength": 2,
+          "maxLength": 20
+        },
+        "direction": {
+          "type": "string",
+          "enum": ["Buy", "Sell"],
+          "description": "Trade execution direction."
+        },
+        "entryPrice": {
+          "type": "number",
+          "description": "Trade entry execution price."
+        },
+        "stopLoss": {
+          "type": "number",
+          "description": "Invalidation stop loss price level."
+        },
+        "takeProfit": {
+          "type": "number",
+          "description": "Target take profit price level."
+        },
+        "lotSize": {
+          "type": "number",
+          "description": "Position size in standard lots or units."
+        },
+        "riskReward": {
+          "type": "number",
+          "description": "Calculated reward-to-risk ratio."
+        },
+        "dateTime": {
+          "type": "string",
+          "description": "ISO local date-time string of trade execution.",
+          "minLength": 10,
+          "maxLength": 40
+        },
+        "outcome": {
+          "type": "string",
+          "enum": ["Win", "Loss", "Breakeven"],
+          "description": "Realized trade outcome."
+        },
+        "pnl": {
+          "type": "number",
+          "description": "Net profit or loss in USD."
+        },
+        "session": {
+          "type": "string",
+          "enum": ["Asian", "London Killzone", "New York Killzone", "Weekend/Crypto"],
+          "description": "Market trading session."
+        },
+        "setupTag": {
+          "type": "string",
+          "enum": [
+            "Demand Zone",
+            "Supply Zone",
+            "FVG",
+            "Order Block",
+            "Liquidity Sweep",
+            "BOS Retest"
+          ],
+          "description": "Primary Smart Money Concepts setup tag."
+        },
+        "emotion": {
+          "type": "string",
+          "enum": ["Calm", "Confident", "FOMO", "Revenge"],
+          "description": "Trader emotional state at execution."
+        },
+        "checklist": {
+          "type": "object",
+          "description": "Four-point pre-trade discipline checklist booleans."
+        },
+        "beforeScreenshot": {
+          "type": "string",
+          "description": "Compressed data URL or path for pre-trade chart screenshot.",
+          "maxLength": 350000
+        },
+        "afterScreenshot": {
+          "type": "string",
+          "description": "Compressed data URL or path for post-trade chart screenshot.",
+          "maxLength": 350000
+        },
+        "notes": {
+          "type": "string",
+          "description": "Trader execution notes and lessons.",
+          "maxLength": 2000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "userId",
+        "pair",
+        "direction",
+        "entryPrice",
+        "stopLoss",
+        "takeProfit",
+        "lotSize",
+        "riskReward",
+        "dateTime",
+        "outcome",
+        "pnl",
+        "session",
+        "setupTag",
+        "emotion",
+        "checklist",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "JkMessage": {
+      "title": "JkMessage",
+      "description": "Conversational message in the JK Assistant Smart Money Concepts chat thread.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "assistant"],
+          "description": "Message author role."
+        },
+        "text": {
+          "type": "string",
+          "description": "Message text content.",
+          "minLength": 1,
+          "maxLength": 25000
+        },
+        "imageDataUrl": {
+          "type": "string",
+          "description": "Compressed chart screenshot attached to message.",
+          "maxLength": 350000
+        },
+        "pairContext": {
+          "type": "string",
+          "description": "Optional instrument focus for the analysis.",
+          "maxLength": 20
+        },
+        "thinkingUsed": {
+          "type": "boolean",
+          "description": "Whether deep thinking mode was used for the assistant reply."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": ["userId", "role", "text", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/trades/{tradeId}": {
+      "schema": {
+        "$ref": "#/entities/Trade"
+      },
+      "description": "User-isolated trading journal records."
+    },
+    "/users/{userId}/jkMessages/{messageId}": {
+      "schema": {
+        "$ref": "#/entities/JkMessage"
+      },
+      "description": "User-isolated JK Assistant conversation history."
+    }
+  }
+}

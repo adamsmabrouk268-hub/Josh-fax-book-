@@ -1,0 +1,6 @@
+{
+  "name": "Josh FX Book",
+  "description": "Mobile-first Smart Money Concepts (SMC) trading journal and AI chart analyst for XAUUSD, BTC, EURUSD, and GBPUSD.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,32 @@
+{
+  "id": "/",
+  "name": "Josh FX Book",
+  "short_name": "Josh FX Book",
+  "description": "Mobile-first Smart Money Concepts (SMC) trading journal and AI chart analyst for XAUUSD, BTC, EURUSD, and GBPUSD.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#090E1A",
+  "theme_color": "#090E1A",
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

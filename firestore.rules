@@ -1,0 +1,126 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidChecklist(c) {
+      return c is map
+        && c.keys().hasAll(['htfAligned', 'liquiditySwept', 'zoneMitigated', 'riskManaged'])
+        && c.keys().hasOnly(['htfAligned', 'liquiditySwept', 'zoneMitigated', 'riskManaged'])
+        && c.htfAligned is bool
+        && c.liquiditySwept is bool
+        && c.zoneMitigated is bool
+        && c.riskManaged is bool;
+    }
+
+    function isValidTrade(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'pair', 'direction', 'entryPrice', 'stopLoss', 'takeProfit',
+          'lotSize', 'riskReward', 'dateTime', 'outcome', 'pnl', 'session',
+          'setupTag', 'emotion', 'checklist', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'pair', 'direction', 'entryPrice', 'stopLoss', 'takeProfit',
+          'lotSize', 'riskReward', 'dateTime', 'outcome', 'pnl', 'session',
+          'setupTag', 'emotion', 'checklist', 'beforeScreenshot', 'afterScreenshot',
+          'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.userId == userId
+        && isValidId(data.userId)
+        && data.pair is string && data.pair.size() >= 2 && data.pair.size() <= 20
+        && data.direction in ['Buy', 'Sell']
+        && data.entryPrice is number && data.entryPrice > 0
+        && data.stopLoss is number && data.stopLoss >= 0
+        && data.takeProfit is number && data.takeProfit >= 0
+        && data.lotSize is number && data.lotSize > 0 && data.lotSize <= 10000
+        && data.riskReward is number && data.riskReward >= 0 && data.riskReward <= 1000
+        && data.dateTime is string && data.dateTime.size() >= 10 && data.dateTime.size() <= 40
+        && data.outcome in ['Win', 'Loss', 'Breakeven']
+        && data.pnl is number
+        && data.session in ['Asian', 'London Killzone', 'New York Killzone', 'Weekend/Crypto']
+        && data.setupTag in ['Demand Zone', 'Supply Zone', 'FVG', 'Order Block', 'Liquidity Sweep', 'BOS Retest']
+        && data.emotion in ['Calm', 'Confident', 'FOMO', 'Revenge']
+        && isValidChecklist(data.checklist)
+        && (!('beforeScreenshot' in data) || (data.beforeScreenshot is string && data.beforeScreenshot.size() <= 350000))
+        && (!('afterScreenshot' in data) || (data.afterScreenshot is string && data.afterScreenshot.size() <= 350000))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 2000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidJkMessage(data, userId) {
+      return data.keys().hasAll(['userId', 'role', 'text', 'createdAt'])
+        && data.keys().hasOnly([
+          'userId', 'role', 'text', 'imageDataUrl', 'pairContext', 'thinkingUsed', 'createdAt'
+        ])
+        && data.userId == userId
+        && isValidId(data.userId)
+        && data.role in ['user', 'assistant']
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 25000
+        && (!('imageDataUrl' in data) || (data.imageDataUrl is string && data.imageDataUrl.size() <= 350000))
+        && (!('pairContext' in data) || (data.pairContext is string && data.pairContext.size() <= 20))
+        && (!('thinkingUsed' in data) || (data.thinkingUsed is bool))
+        && data.createdAt is timestamp;
+    }
+
+    match /users/{userId}/trades/{tradeId} {
+      allow get: if isOwner(userId) && isValidId(userId) && isValidId(tradeId);
+      allow list: if isOwner(userId) && isValidId(userId) && resource.data.userId == request.auth.uid;
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidId(tradeId)
+        && isValidTrade(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidId(tradeId)
+        && isValidTrade(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'pair', 'direction', 'entryPrice', 'stopLoss', 'takeProfit',
+          'lotSize', 'riskReward', 'dateTime', 'outcome', 'pnl', 'session',
+          'setupTag', 'emotion', 'checklist', 'beforeScreenshot', 'afterScreenshot',
+          'notes', 'updatedAt'
+        ]);
+      allow delete: if isOwner(userId) && isValidId(userId) && isValidId(tradeId);
+    }
+
+    match /users/{userId}/jkMessages/{messageId} {
+      allow get: if isOwner(userId) && isValidId(userId) && isValidId(messageId);
+      allow list: if isOwner(userId) && isValidId(userId) && resource.data.userId == request.auth.uid;
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidId(messageId)
+        && isValidJkMessage(incoming(), userId)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isOwner(userId) && isValidId(userId) && isValidId(messageId);
+    }
+  }
+}
